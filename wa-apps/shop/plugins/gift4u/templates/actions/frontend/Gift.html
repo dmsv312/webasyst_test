@@ -1,0 +1,186 @@
+<div class="gift4u-wrapper">
+    <h1>Подарок для вас!</h1>
+    <p class="gift4u-description">Нажмите кнопку ниже, чтобы случайным образом выбрать подарок из специального списка товаров.</p>
+
+    {if empty($gift_set_id)}
+        <div class="gift4u-alert gift4u-alert_error">Плагин не настроен. Укажите ID списка товаров в настройках плагина.</div>
+    {/if}
+
+    <button class="gift4u-button" id="gift4u-spin" data-url="{$spin_url}" {if empty($gift_set_id)}disabled="disabled"{/if}>Крутить</button>
+
+    <div class="gift4u-messages" id="gift4u-messages"></div>
+
+    <div class="gift4u-product" id="gift4u-product" style="display: none;"></div>
+
+    <form id="gift4u-email-form" class="gift4u-form" action="{$send_url}" method="post" style="display: none;">
+        <input type="hidden" name="product_id" id="gift4u-product-id" value="" />
+        <label for="gift4u-email">Email для получения подарка</label>
+        <input type="email" name="email" id="gift4u-email" placeholder="name@example.com" required />
+        <button type="submit">Получить подарок на email</button>
+    </form>
+</div>
+
+<style>
+.gift4u-wrapper {
+    max-width: 600px;
+    margin: 40px auto;
+    padding: 20px;
+    border: 1px solid #eee;
+    border-radius: 8px;
+    background: #fff;
+    box-shadow: 0 5px 20px rgba(0, 0, 0, 0.05);
+    text-align: center;
+}
+.gift4u-description {
+    color: #555;
+    margin-bottom: 20px;
+}
+.gift4u-button {
+    display: inline-block;
+    padding: 12px 24px;
+    background: #f25a5a;
+    color: #fff;
+    border: none;
+    border-radius: 4px;
+    font-size: 16px;
+    cursor: pointer;
+    transition: background 0.3s ease;
+}
+.gift4u-button[disabled] {
+    background: #ccc;
+    cursor: not-allowed;
+}
+.gift4u-button:not([disabled]):hover {
+    background: #d94d4d;
+}
+.gift4u-product {
+    margin-top: 30px;
+}
+.gift4u-product-card {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    text-align: left;
+}
+.gift4u-product-card img {
+    width: 120px;
+    height: 120px;
+    object-fit: cover;
+    border-radius: 8px;
+    border: 1px solid #eee;
+}
+.gift4u-product-card h2 {
+    margin: 0 0 10px;
+}
+.gift4u-form {
+    margin-top: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+.gift4u-form input[type="email"] {
+    padding: 10px;
+    border: 1px solid #ccc;
+    border-radius: 4px;
+    font-size: 14px;
+}
+.gift4u-form button {
+    align-self: center;
+    padding: 10px 20px;
+    background: #3cb371;
+    color: #fff;
+    border: none;
+    border-radius: 4px;
+    cursor: pointer;
+    transition: background 0.3s ease;
+}
+.gift4u-form button:hover {
+    background: #339966;
+}
+.gift4u-alert {
+    margin: 20px 0;
+    padding: 12px 16px;
+    border-radius: 4px;
+    text-align: left;
+}
+.gift4u-alert_error {
+    background: #ffe5e5;
+    color: #a94442;
+}
+.gift4u-alert_success {
+    background: #e5ffef;
+    color: #2f8f46;
+}
+</style>
+
+<script>
+(function ($) {
+    var $spinButton = $('#gift4u-spin');
+    var $productBlock = $('#gift4u-product');
+    var $form = $('#gift4u-email-form');
+    var $messages = $('#gift4u-messages');
+    var $productId = $('#gift4u-product-id');
+
+    function showMessage(message, type) {
+        var className = type === 'success' ? 'gift4u-alert gift4u-alert_success' : 'gift4u-alert gift4u-alert_error';
+        $messages.html('<div class="' + className + '">' + message + '</div>');
+    }
+
+    $spinButton.on('click', function (e) {
+        e.preventDefault();
+        if ($spinButton.is('[disabled]')) {
+            return;
+        }
+
+        var url = $spinButton.data('url');
+        showMessage('Выбираем подарок...', 'success');
+
+        $.post(url, {}, function (response) {
+            if (response && response.status === 'ok') {
+                var product = response.data.product;
+                var cardHtml = '<div class="gift4u-product-card">' +
+                    '<a href="' + product.url + '"><img src="' + product.image_url + '" alt="' + product.name + '" /></a>' +
+                    '<div>' +
+                    '<h2>' + product.name + '</h2>' +
+                    '<div class="gift4u-price">' + product.price + '</div>' +
+                    '<div><a href="' + product.url + '">Перейти к товару</a></div>' +
+                    '</div>' +
+                    '</div>';
+
+                $productBlock.html(cardHtml).fadeIn();
+                $productId.val(product.id);
+                $form.fadeIn();
+                showMessage('Отличный выбор! Оставьте email, чтобы получить письмо с подарком.', 'success');
+            } else if (response && response.errors) {
+                showMessage(response.errors.join('<br>'), 'error');
+            } else {
+                showMessage('Не удалось получить ответ от сервера.', 'error');
+            }
+        }, 'json').fail(function () {
+            showMessage('Произошла ошибка при обращении к серверу.', 'error');
+        });
+    });
+
+    $form.on('submit', function (e) {
+        e.preventDefault();
+
+        var url = $form.attr('action');
+        var formData = {
+            email: $('#gift4u-email').val(),
+            product_id: $productId.val()
+        };
+
+        $.post(url, formData, function (response) {
+            if (response && response.status === 'ok') {
+                showMessage(response.data.message, 'success');
+            } else if (response && response.errors) {
+                showMessage(response.errors.join('<br>'), 'error');
+            } else {
+                showMessage('Не удалось отправить письмо.', 'error');
+            }
+        }, 'json').fail(function () {
+            showMessage('Произошла ошибка при отправке письма.', 'error');
+        });
+    });
+})(jQuery);
+</script>
